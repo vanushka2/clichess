@@ -1,4 +1,5 @@
 add_library(network STATIC
+  context.cpp
   session.cpp
 )
 
