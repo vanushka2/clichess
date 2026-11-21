@@ -24,7 +24,7 @@
 #include "lichess/context.hpp"
 #include "lichess/hook.hpp"
 #include "lichess/request.hpp"
-#include "network.hpp"
+#include "network/session.hpp"
 #include "render.hpp"
 
 using namespace std::literals;

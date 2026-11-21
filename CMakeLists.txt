@@ -44,11 +44,11 @@ FetchContent_MakeAvailable(
     spdlog
 )
 
+add_subdirectory(src/network)
 add_subdirectory(src/lichess)
 
 add_executable(${PROJECT_NAME}
     src/main.cpp
-    src/network.cpp
     src/render.cpp
 )
 
@@ -60,6 +60,7 @@ target_include_directories(${PROJECT_NAME}
 
 target_link_libraries(${PROJECT_NAME}
     PRIVATE
+        network
         lichess
 
         Boost::boost
