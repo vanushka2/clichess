@@ -42,11 +42,16 @@ std::shared_ptr<spdlog::logger> spawn_logger() {
   // Disable default global logger
   spdlog::set_level(spdlog::level::off);
 
+  auto level = spdlog::level::info;
+#ifndef NDEBUG
+  level = spdlog::level::debug;
+#endif
+
   auto sink = std::make_shared<spdlog::sinks::stderr_color_sink_mt>();
-  sink->set_level(spdlog::level::info);
+  sink->set_level(level);
   auto logger = std::make_shared<spdlog::logger>("cli-chess",
                                                  spdlog::sinks_init_list{sink});
-  logger->set_level(spdlog::level::info);
+  logger->set_level(level);
   return logger;
 }
 
