@@ -19,25 +19,15 @@ public:
   context(std::string_view host, std::string_view port,
           std::shared_ptr<spdlog::logger> log);
 
-  net::io_context& io() noexcept;
-  ssl::context& ssl() noexcept;
-  std::string_view host() const noexcept;
-  std::string_view port() const noexcept;
-
-  std::shared_ptr<spdlog::logger> log() noexcept;
-  void run();
-  void stop();
   void ssl_set_hostname(SSL*);
 
+  std::shared_ptr<spdlog::logger> log;
+  std::string_view host;
+  std::string_view port;
+  net::io_context io;
+  ssl::context ssl;
+
 private:
-  std::shared_ptr<spdlog::logger> log_;
-
-  std::string_view host_;
-  std::string_view port_;
-
-  net::io_context ioc_;
-  ssl::context tls_;
-
   net::executor_work_guard<net::io_context::executor_type> work_;
 }; // class context
 

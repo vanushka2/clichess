@@ -121,7 +121,7 @@ int main(int argc, char* argv[]) {
   auto log = spawn_logger();
   auto net =
     std::make_shared<network::context>(lichess::host, lichess::port, log);
-  std::thread io_task([net]() { net->io().run(); });
+  std::thread io_task([net]() { net->io.run(); });
 
   try {
     auto game_tok = load_token("game-token");
@@ -210,13 +210,13 @@ int main(int argc, char* argv[]) {
         resign(net, game_tok, game->game_id);
     }
 
-    net->stop();
+    net->io.stop();
     io_task.join();
 
     print_results(game);
   } catch (const std::exception& ex) {
     fmt::println("Error: {}", ex.what());
-    net->stop();
+    net->io.stop();
     io_task.join();
     return -1;
   }

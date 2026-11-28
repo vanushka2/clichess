@@ -119,8 +119,8 @@ private:
 template <typename Derived>
 template <typename Cb>
 session_base<Derived>::session_base(std::shared_ptr<context> ctx, Cb&& hook)
-  : ctx_(std::move(ctx)), hook_(std::forward<Cb>(hook)), resolver_(ctx_->io()),
-    stream_(ctx_->io(), ctx_->ssl()) {
+  : ctx_(std::move(ctx)), hook_(std::forward<Cb>(hook)), resolver_(ctx_->io),
+    stream_(ctx_->io, ctx_->ssl) {
   ctx_->ssl_set_hostname(stream_.native_handle());
 }
 
@@ -131,8 +131,8 @@ std::shared_ptr<Derived> session_base<Derived>::self() {
 template <typename Derived>
 void session_base<Derived>::fail(beast::error_code ec, char const* what,
                                  err::code err) {
-  ctx_->log()->error("{}", err::message(err));
-  ctx_->log()->error(std::format("[internal] {}: {}", what, ec.message()));
+  ctx_->log->error("{}", err::message(err));
+  ctx_->log->error(std::format("[internal] {}: {}", what, ec.message()));
   shutdown();
 }
 
@@ -145,7 +145,7 @@ void session_base<Derived>::shutdown() {
 template <typename Derived>
 void session_base<Derived>::start() {
   resolver_.async_resolve(
-    ctx_->host(), ctx_->port(),
+    ctx_->host, ctx_->port,
     beast::bind_front_handler(&session_base::on_resolve, self()));
 }
 
@@ -184,9 +184,9 @@ void session_base<Derived>::on_handshake(beast::error_code ec) {
 template <typename Derived>
 void session_base<Derived>::on_shutdown(beast::error_code ec) {
   if (ec)
-    ctx_->log()->info("session shutdown: {}", ec.what());
+    ctx_->log->info("session shutdown: {}", ec.what());
   else
-    ctx_->log()->info("session closed");
+    ctx_->log->info("session closed");
 }
 
 template <typename Cb>
@@ -197,7 +197,7 @@ template <typename Req>
 void session::operator<<(Req&& r) {
   r.compile(request_);
   start();
-  ctx_->log()->debug("session started");
+  ctx_->log->debug("session started");
 }
 
 template <typename Cb>
@@ -210,7 +210,7 @@ template <typename Req>
 void stream_session::operator<<(Req&& r) {
   r.compile(request_);
   start();
-  ctx_->log()->debug("stream session started");
+  ctx_->log->debug("stream session started");
 }
 
 } // namespace network::async

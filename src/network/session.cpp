@@ -3,13 +3,13 @@
 namespace network::sync {
 
 session::session(std::shared_ptr<context> ctx)
-  : ctx_(std::move(ctx)), stream_(ctx_->io(), ctx_->ssl()), buffer_() {
+  : ctx_(std::move(ctx)), stream_(ctx_->io, ctx_->ssl), buffer_() {
   ctx_->ssl_set_hostname(stream_.native_handle());
 
-  stream_.set_verify_callback(ssl::host_name_verification(ctx_->host().data()));
+  stream_.set_verify_callback(ssl::host_name_verification(ctx_->host.data()));
 
-  tcp::resolver resolver(ctx_->io());
-  const auto results = resolver.resolve(ctx_->host(), ctx_->port());
+  tcp::resolver resolver(ctx_->io);
+  const auto results = resolver.resolve(ctx_->host, ctx_->port);
   beast::get_lowest_layer(stream_).connect(results);
 
   stream_.handshake(ssl::stream_base::client);
@@ -59,7 +59,7 @@ void stream_session::on_read_header(beast::error_code ec, std::size_t) {
                 err::code::session_read_header);
 
   if (parser_.get().result() != http::status::ok) {
-    ctx_->log()->error("bad status code {}", parser_.get().result_int());
+    ctx_->log->error("bad status code {}", parser_.get().result_int());
     return;
   }
   read_body();
