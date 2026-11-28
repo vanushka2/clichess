@@ -1,4 +1,5 @@
 #include "session.hpp"
+#include "error.hpp"
 
 namespace network::sync {
 
@@ -41,6 +42,7 @@ void session::on_read(beast::error_code ec, std::size_t) {
     return fail(ec, "session::on_read", err::code::session_read);
 
   hook_(response_.body().data());
+  shutdown();
 }
 
 void stream_session::on_write(beast::error_code ec, std::size_t) {
@@ -58,10 +60,9 @@ void stream_session::on_read_header(beast::error_code ec, std::size_t) {
     return fail(ec, "stream_session::on_read_header",
                 err::code::session_read_header);
 
-  if (parser_.get().result() != http::status::ok) {
-    ctx_->log->error("bad status code {}", parser_.get().result_int());
-    return;
-  }
+  if (parser_.get().result() != http::status::ok)
+    return fail({}, "bad status code {}", err::code::session_read_header);
+
   read_body();
 }
 

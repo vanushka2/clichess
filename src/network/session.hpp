@@ -183,7 +183,11 @@ void session_base<Derived>::on_handshake(beast::error_code ec) {
 
 template <typename Derived>
 void session_base<Derived>::on_shutdown(beast::error_code ec) {
-  if (ec)
+  // Non-compliant servers don't participate in the SSL/TLS shutdown process and
+  // close the underlying transport layer. This causes the shutdown operation to
+  // complete with a `stream_truncated` error. One might decide not to log such
+  // errors as there are many non-compliant servers in the wild.
+  if (ec && ec != net::ssl::error::stream_truncated)
     ctx_->log->info("session shutdown: {}", ec.what());
   else
     ctx_->log->info("session closed");
