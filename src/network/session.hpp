@@ -1,10 +1,13 @@
 #pragma once
 
 #include <array>
+#include <boost/system/detail/error_code.hpp>
+#include <chrono>
 #include <cstddef>
 #include <functional>
 #include <string>
 #include <string_view>
+#include <thread>
 #include <utility>
 
 #include <boost/beast/core.hpp>
@@ -17,6 +20,7 @@
 
 namespace beast = boost::beast;
 namespace http = beast::http;
+namespace sys = boost::system;
 
 namespace network::sync {
 
@@ -63,9 +67,19 @@ protected:
   beast::flat_buffer buffer_;
   beast::ssl_stream<beast::tcp_stream> stream_;
 
+  // Timeout watchdog
+  net::steady_timer wd_;
+  std::size_t tries_, delay_;
+
+protected:
   std::shared_ptr<Derived> self();
   void fail(beast::error_code ec, char const* what, err::code);
   void shutdown();
+  void start_timer(std::size_t s);
+  void reset_watchdog();
+
+private:
+  static constexpr std::size_t max_tries = 3;
 
 private:
   void on_resolve(beast::error_code, tcp::resolver::results_type);
@@ -73,6 +87,8 @@ private:
                   tcp::resolver::results_type::endpoint_type);
   void on_handshake(beast::error_code);
   void on_shutdown(beast::error_code);
+
+  void on_expire(sys::error_code);
 }; // class session_base
 
 class session final : public session_base<session> {
@@ -120,7 +136,7 @@ template <typename Derived>
 template <typename Cb>
 session_base<Derived>::session_base(std::shared_ptr<context> ctx, Cb&& hook)
   : ctx_(std::move(ctx)), hook_(std::forward<Cb>(hook)), resolver_(ctx_->io),
-    stream_(ctx_->io, ctx_->ssl) {
+    stream_(ctx_->io, ctx_->ssl), wd_(ctx_->io), tries_(max_tries), delay_(5) {
   ctx_->ssl_set_hostname(stream_.native_handle());
 }
 
@@ -131,6 +147,7 @@ std::shared_ptr<Derived> session_base<Derived>::self() {
 template <typename Derived>
 void session_base<Derived>::fail(beast::error_code ec, char const* what,
                                  err::code err) {
+  reset_watchdog();
   ctx_->log->error("{}", err::message(err));
   ctx_->log->error(std::format("[internal] {}: {}", what, ec.message()));
   shutdown();
@@ -143,7 +160,21 @@ void session_base<Derived>::shutdown() {
 }
 
 template <typename Derived>
+void session_base<Derived>::start_timer(std::size_t s) {
+  wd_.expires_after(std::chrono::seconds(s));
+  wd_.async_wait([self = self()](sys::error_code ec) { self->on_expire(ec); });
+}
+
+template <typename Derived>
+void session_base<Derived>::reset_watchdog() {
+  wd_.cancel();
+  tries_ = max_tries;
+  delay_ = 5;
+}
+
+template <typename Derived>
 void session_base<Derived>::start() {
+  start_timer(5);
   resolver_.async_resolve(
     ctx_->host, ctx_->port,
     beast::bind_front_handler(&session_base::on_resolve, self()));
@@ -152,10 +183,13 @@ void session_base<Derived>::start() {
 template <typename Derived>
 void session_base<Derived>::on_resolve(beast::error_code ec,
                                        tcp::resolver::results_type results) {
+  wd_.cancel();
+
   if (ec)
     return fail(ec, "resolve", err::code::session_resolve);
 
   using namespace std::literals;
+  start_timer(5);
   beast::get_lowest_layer(stream_).async_connect(
     results, beast::bind_front_handler(&session_base::on_connect, self()));
 }
@@ -163,9 +197,12 @@ void session_base<Derived>::on_resolve(beast::error_code ec,
 template <typename Derived>
 void session_base<Derived>::on_connect(
   beast::error_code ec, tcp::resolver::results_type::endpoint_type) {
+  wd_.cancel();
+
   if (ec)
     return fail(ec, "connect", err::code::session_connect);
 
+  start_timer(5);
   stream_.async_handshake(
     ssl::stream_base::client,
     beast::bind_front_handler(&session_base::on_handshake, self()));
@@ -173,10 +210,13 @@ void session_base<Derived>::on_connect(
 
 template <typename Derived>
 void session_base<Derived>::on_handshake(beast::error_code ec) {
+  wd_.cancel();
+
   if (ec)
     return fail(ec, "handshake", err::code::session_handshake);
 
   using namespace std::literals;
+  start_timer(5);
   http::async_write(stream_, request_,
                     beast::bind_front_handler(&Derived::on_write, self()));
 }
@@ -191,6 +231,25 @@ void session_base<Derived>::on_shutdown(beast::error_code ec) {
     ctx_->log->info("session shutdown: {}", ec.what());
   else
     ctx_->log->info("session closed");
+}
+
+template <typename Derived>
+void session_base<Derived>::on_expire(sys::error_code ec) {
+  if (ec == net::error::operation_aborted)
+    return;
+
+  if (tries_ == 0) {
+    ctx_->err.store(err::code::connection_time_out);
+    return fail(ec, "connection timed out", err::code::connection_time_out);
+  }
+
+  ctx_->log->warn("reconnecting after {} seconds, try {}", delay_,
+                  max_tries - tries_ + 1);
+  std::this_thread::sleep_for(std::chrono::seconds(delay_));
+  delay_ += 5;
+  --tries_;
+
+  start();
 }
 
 template <typename Cb>

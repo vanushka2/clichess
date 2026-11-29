@@ -27,17 +27,22 @@ void session::operator>>(std::string& r) {
 namespace network::async {
 
 void session::on_write(beast::error_code ec, std::size_t) {
+  wd_.cancel();
+
   if (ec)
     return fail(ec, "session::on_write", err::code::session_write);
 
   response_ = {};
   buffer_.consume(buffer_.size());
 
+  start_timer(5);
   http::async_read(stream_, buffer_, response_,
                    beast::bind_front_handler(&session::on_read, self()));
 }
 
 void session::on_read(beast::error_code ec, std::size_t) {
+  wd_.cancel();
+
   if (ec)
     return fail(ec, "session::on_read", err::code::session_read);
 
@@ -46,16 +51,21 @@ void session::on_read(beast::error_code ec, std::size_t) {
 }
 
 void stream_session::on_write(beast::error_code ec, std::size_t) {
+  wd_.cancel();
+
   if (ec)
     return fail(ec, "stream_session::on_write", err::code::session_write);
 
   prepare_buffer();
+  start_timer(5);
   http::async_read_header(
     stream_, buffer_, parser_,
     beast::bind_front_handler(&stream_session::on_read_header, self()));
 }
 
 void stream_session::on_read_header(beast::error_code ec, std::size_t) {
+  wd_.cancel();
+
   if (ec)
     return fail(ec, "stream_session::on_read_header",
                 err::code::session_read_header);
@@ -94,6 +104,7 @@ void stream_session::prepare_buffer() {
 }
 
 void stream_session::process_chunk() {
+  reset_watchdog();
   auto& body = parser_.get().body();
   auto written = chunk_buffer_.size() - body.size;
   accum_.append(std::string_view(chunk_buffer_.data(), written));
@@ -108,6 +119,7 @@ void stream_session::process_chunk() {
 
 void stream_session::read_body() {
   prepare_buffer();
+  start_timer(10); // Lichess gets \n every 7 seconds.
   http::async_read_some(
     stream_, buffer_, parser_,
     beast::bind_front_handler(&stream_session::on_read_body, self()));

@@ -25,10 +25,11 @@ enum class code : std::uint8_t {
   session_write,
   session_read,
   session_read_header,
-  session_read_body
+  session_read_body,
+  connection_time_out
 }; // enum class code
 
-static constexpr frozen::unordered_map<code, std::string_view, 14> strings = {
+static constexpr frozen::unordered_map<code, std::string_view, 15> strings = {
   {code::none, "success"},
 
   {code::challenge_decline, "challenge declined"},
@@ -44,7 +45,8 @@ static constexpr frozen::unordered_map<code, std::string_view, 14> strings = {
   {code::session_write, "session write"},
   {code::session_read, "session read"},
   {code::session_read_header, "session read header"},
-  {code::session_read_body, "session read body"}};
+  {code::session_read_body, "session read body"},
+  {code::connection_time_out, "session connection timed out"}};
 
 constexpr std::string_view message(code ec) noexcept {
   const auto msg = strings.find(ec);

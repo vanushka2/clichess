@@ -1,5 +1,6 @@
 #pragma once
 
+#include <atomic>
 #include <memory>
 
 #include <boost/asio/ip/tcp.hpp>
@@ -7,6 +8,8 @@
 #include <boost/asio/ssl.hpp>
 
 #include <spdlog/logger.h>
+
+#include "error.hpp"
 
 namespace net = boost::asio;
 namespace ssl = net::ssl;
@@ -21,6 +24,7 @@ public:
 
   void ssl_set_hostname(SSL*);
 
+  std::atomic<err::code> err;
   std::shared_ptr<spdlog::logger> log;
   std::string_view host;
   std::string_view port;
